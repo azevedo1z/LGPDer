@@ -115,7 +115,7 @@ describe('invalid options', () => {
   }
 });
 
-describe('endpoint (D50)', () => {
+describe('endpoint', () => {
   const REFUSED = [
     { case: 'HTTP on another host', endpoint: 'http://www.example.com.br/api/consent' },
     { case: 'HTTP on a host that starts with localhost', endpoint: 'http://localhost.evil.test/' },

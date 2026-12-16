@@ -1,4 +1,4 @@
-/** Life cycle of the components: a document still loading (D39), the handle and destroy (D28). */
+/** Life cycle of the components: a document still loading, the handle and destroy. */
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 

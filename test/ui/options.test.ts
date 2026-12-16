@@ -1,6 +1,6 @@
 /**
- * Validation of the options of mountUi and createPlaceholder (D42): complete, before any effect,
- * and only on own properties (D43).
+ * Validation of the options of mountUi and createPlaceholder: complete, before any effect,
+ * and only on own properties.
  */
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
@@ -163,7 +163,7 @@ describe('valid options', () => {
     assert.equal(isShown('lgpder-banner'), true);
   });
 
-  it('inherited from a polluted prototype are ignored (D43)', () => {
+  it('inherited from a polluted prototype are ignored', () => {
     const tab = setup({
       record: serialized({
         analytics: decisionOf('granted', { version: '2026-10' }),

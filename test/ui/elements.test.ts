@@ -1,5 +1,5 @@
 /**
- * Registration of the custom elements on demand (D17): nothing on import, once by mountUi or
+ * Registration of the custom elements on demand: nothing on import, once by mountUi or
  * createPlaceholder, and an error when another copy of the library took a tag. The first test needs
  * a registry that no test touched: node:test runs each file in its own process.
  */
