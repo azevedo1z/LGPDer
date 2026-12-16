@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-16
+
+Internal refactoring and updates of the CI actions. No change to the API or to the behavior.
+
 ### Changed
 
 - **Internal.** The helpers each layer repeated (reading options only as own properties, guarded calls of application code, quoting values in error messages) now live in one internal module shared by the layers, and `connectScripts` is split into smaller modules. No change to the API or to the behavior.
@@ -61,7 +65,8 @@ Initial release: a consent manager for the Brazilian LGPD, published as one ESM 
 
 - Strict Content Security Policies are supported. The CSP hash of `consentDefaultSnippet` is `'sha256-bwiEGrWus2Rs6F3b0yuALxS0J1DFbgWl4lLMtYRMl7E='`, and the hash of the style sheet of the components is `'sha256-4ydU48/z3O6bG7Uy7CrY8iBC4yxZjQd3PBxuXb7XpV4='`. Both change only in a release that says so in this file.
 
-[Unreleased]: https://github.com/azevedo1z/LGPDer/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/azevedo1z/LGPDer/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/azevedo1z/LGPDer/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/azevedo1z/LGPDer/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/azevedo1z/LGPDer/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/azevedo1z/LGPDer/compare/v0.1.0...v0.1.1
