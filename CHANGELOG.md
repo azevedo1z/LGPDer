@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal.** The helpers each layer repeated (reading options only as own properties, guarded calls of application code, quoting values in error messages) now live in one internal module shared by the layers, and `connectScripts` is split into smaller modules. No change to the API or to the behavior.
+
 ## [0.1.3] - 2026-11-15
 
 Security and bug fixes of the scripts layer, and a correction of the guides. No change to the API.

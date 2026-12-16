@@ -215,7 +215,7 @@ One npm package with subpaths. Each one is optional, and whoever imports only th
                                         lgpder (core)
 ```
 
-Every layer depends only on the public API of the core; `init` depends on all of them; no layer depends on `init` or `ui`. The direction is enforced by ESLint rules with fixtures that must fail.
+Every layer depends only on the public API of the core and on a few internal helpers shared by the layers, which are not part of the package API; `init` depends on all of them; no layer depends on `init` or `ui`. The direction is enforced by ESLint rules with fixtures that must fail.
 
 ```
 lgpder/
@@ -226,6 +226,7 @@ lgpder/
 │   ├── google/      Consent Mode v2
 │   ├── evidence/    evidence transport
 │   ├── ui/          Web Components, styles and pt-BR texts
+│   ├── internal/    helpers shared by the layers (not a subpath)
 │   └── init/        single entry point
 ├── test/            one folder per subpath, plus tooling and consumer tests
 └── docs/            one guide per subpath
@@ -276,7 +277,7 @@ These hold in every layer and win over any convenience:
 4. **Privacy by default.** Options off, the clock rounded to the day, no identifier generated.
 5. **No telemetry.** The library sends nothing to third parties.
 6. **No runtime dependencies.**
-7. **Layers use only the public API of the core.**
+7. **Layers use only the public API of the core.** The only other code they share is internal helpers that depend on nothing.
 8. **Revoking has the same practical effect as granting.** A revocation stops the processing on the page, not only a state.
 
 ## Privacy and security

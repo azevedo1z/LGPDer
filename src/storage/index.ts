@@ -17,6 +17,7 @@ import type {
   ConsentRecord,
   ConsentSnapshot,
 } from '../index.ts';
+import { ignore } from '../internal/index.ts';
 import {
   cookieAdapter,
   localStorageAdapter,
@@ -145,11 +146,6 @@ interface TabLink {
 
 /** Follows the changes that other tabs make to the record saved under `key`. */
 type FollowTabs = (key: string, onChange: () => void) => TabLink;
-
-/** Does nothing: there is nothing to notify or release. */
-function ignore(): void {
-  // nothing to do
-}
 
 /**
  * Follows the `storage` event of `localStorage` for `key`. Nothing to notify: the browser fires the

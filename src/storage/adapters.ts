@@ -2,6 +2,7 @@
  * Built-in adapters of the storage layer, and the reading of options they share with
  * `connectStorage`. The barrel re-exports only the adapters.
  */
+import { copyOptionalOwn, rejectUnknownKeys } from '../internal/index.ts';
 import type { StorageAdapter } from './index.ts';
 
 /** Default `localStorage` key and cookie name. */
@@ -23,17 +24,8 @@ export function ownOptions(
   options: unknown,
   keys: readonly string[],
 ): Readonly<Record<string, unknown>> {
-  if (options !== undefined && (typeof options !== 'object' || options === null)) {
-    throw new TypeError('[lgpder] Options must be an object.');
-  }
-  const own: Readonly<Record<string, unknown>> = Object.assign(
-    Object.create(null) as Record<string, unknown>,
-    options,
-  );
-  const unknown = Object.keys(own).find((key) => !keys.includes(key));
-  if (unknown !== undefined) {
-    throw new TypeError(`[lgpder] Unknown option: ${JSON.stringify(unknown)}.`);
-  }
+  const own = copyOptionalOwn(options, '[lgpder] Options must be an object.');
+  rejectUnknownKeys(own, keys);
   return own;
 }
 

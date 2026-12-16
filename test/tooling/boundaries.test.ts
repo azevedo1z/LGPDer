@@ -22,6 +22,7 @@ const CORE = 'src/manager.ts';
 const INIT = 'src/init/index.ts';
 const LAYER = 'src/storage/index.ts';
 const UI = 'src/ui/mount.ts';
+const INTERNAL = 'src/internal/index.ts';
 
 /** Reports of `code` written in `file`, as `<rule id>: <message>`, in report order. */
 async function reports(file: string, code: string): Promise<string[]> {
@@ -66,6 +67,12 @@ describe('dependency direction between the core and the layers', () => {
       file: CORE,
       code: "import { parseOptions } from './../src/config.ts';",
       reason: 'normalized form',
+    },
+    {
+      scenario: 'the core imports the internal helpers',
+      file: CORE,
+      code: "import { callGuarded } from './internal/index.ts';",
+      reason: 'never a layer',
     },
     // init (generic block)
     {
@@ -117,6 +124,25 @@ describe('dependency direction between the core and the layers', () => {
       code: "import { connectScripts } from './adapters/../../scripts/index.ts';",
       reason: 'normalized form',
     },
+    {
+      scenario: 'a layer imports a file of the internal helpers other than their barrel',
+      file: LAYER,
+      code: "import { callGuarded } from '../internal/guard.ts';",
+      reason: 'only ../index.ts',
+    },
+    // internal helpers
+    {
+      scenario: 'the internal helpers import the core',
+      file: INTERNAL,
+      code: "import type { ConsentManager } from '../index.ts';",
+      reason: 'nothing outside their folder',
+    },
+    {
+      scenario: 'the internal helpers import a layer',
+      file: INTERNAL,
+      code: "import { connectStorage } from '../storage/index.ts';",
+      reason: 'nothing outside their folder',
+    },
     // ui
     {
       scenario: 'ui imports an internal file of the core',
@@ -128,7 +154,7 @@ describe('dependency direction between the core and the layers', () => {
       scenario: 'ui imports the barrel of storage',
       file: UI,
       code: "import { connectStorage } from '../storage/index.ts';",
-      reason: 'only the core and types of scripts',
+      reason: 'the internal helpers and types of scripts',
     },
     {
       scenario: 'ui imports a value from the barrel of scripts',
@@ -201,6 +227,26 @@ describe('dependency direction between the core and the layers', () => {
       code: "import { createConsentManager } from '../index.ts';",
     },
     {
+      scenario: 'a layer imports the internal helpers',
+      file: LAYER,
+      code: "import { callGuarded } from '../internal/index.ts';",
+    },
+    {
+      scenario: 'ui imports the internal helpers',
+      file: UI,
+      code: "import { callGuarded } from '../internal/index.ts';",
+    },
+    {
+      scenario: 'init imports the internal helpers',
+      file: INIT,
+      code: "import { copyOwn } from '../internal/index.ts';",
+    },
+    {
+      scenario: 'the internal helpers import their own files',
+      file: INTERNAL,
+      code: "import { callGuarded } from './guard.ts';",
+    },
+    {
       scenario: 'a layer imports its own files',
       file: LAYER,
       code: "import { cookieAdapter } from './adapters/cookie.ts';",
@@ -227,7 +273,7 @@ describe('the project lint configuration applies the dependency rules', () => {
     'no-restricted-syntax',
   ] as const;
 
-  for (const file of [CORE, INIT, LAYER, UI]) {
+  for (const file of [CORE, INIT, LAYER, UI, INTERNAL]) {
     it(`eslint.config.js keeps the options of eslint.boundaries.js for ${file}`, async () => {
       const [expected, actual] = await Promise.all([
         linter.calculateConfigForFile(file) as Promise<{ rules?: Record<string, unknown> }>,

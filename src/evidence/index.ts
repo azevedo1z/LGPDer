@@ -10,6 +10,12 @@
  */
 
 import type { ConsentChange, ConsentManager, ConsentRecord } from '../index.ts';
+import {
+  assertOptionalFunction,
+  callGuarded,
+  copyOwn,
+  rejectUnknownKeys,
+} from '../internal/index.ts';
 
 /* eslint-disable @typescript-eslint/consistent-indexed-object-style -- the mapped type of
  * `EvidencePayload.versions` is the shape of the published API, as in the core. */
@@ -88,48 +94,6 @@ interface Settings {
 }
 
 /**
- * Calls a function of the application that may throw. An exception is rethrown in a microtask, as
- * the manager does with its listeners, so the layer goes on and the error stays visible.
- */
-function callGuarded(fn: () => void): void {
-  try {
-    fn();
-  } catch (error) {
-    queueMicrotask(() => {
-      throw error;
-    });
-  }
-}
-
-/**
- * Copies the own enumerable properties of `value` to a null-prototype object, so that a property
- * planted on a polluted prototype, such as an `endpoint` of another site, is never read.
- *
- * @throws {TypeError} `value` is not an object.
- */
-function copyOwn(value: unknown): Readonly<Record<string, unknown>> {
-  if (typeof value !== 'object' || value === null) {
-    throw new TypeError('[lgpder] Options must be an object.');
-  }
-  return Object.assign(Object.create(null) as Record<string, unknown>, value);
-}
-
-/** @throws {TypeError} `own` has a key outside {@link OPTION_KEYS}. */
-function rejectUnknownKeys(own: Readonly<Record<string, unknown>>): void {
-  const unknown = Object.keys(own).find((key) => !(OPTION_KEYS as readonly string[]).includes(key));
-  if (unknown !== undefined) {
-    throw new TypeError(`[lgpder] Unknown option: ${JSON.stringify(unknown)}.`);
-  }
-}
-
-/** @throws {TypeError} `value` is neither `undefined` nor a function. */
-function assertOptionalFunction(value: unknown, name: string): void {
-  if (value !== undefined && typeof value !== 'function') {
-    throw new TypeError(`[lgpder] "${name}" must be a function.`);
-  }
-}
-
-/**
  * `value` resolved against the address of the page (on the server, against {@link SERVER_BASE});
  * `undefined` when it is not a valid URL.
  */
@@ -175,8 +139,8 @@ function parseEndpoint(value: unknown): string | undefined {
  * @throws {TypeError} Invalid options, or neither `endpoint` nor `onDecision`.
  */
 function parseOptions(options: unknown): Settings {
-  const own = copyOwn(options);
-  rejectUnknownKeys(own);
+  const own = copyOwn(options, '[lgpder] Options must be an object.');
+  rejectUnknownKeys(own, OPTION_KEYS);
   const endpoint = parseEndpoint(own['endpoint']);
   const { onDecision, onError } = own;
   assertOptionalFunction(onDecision, 'onDecision');

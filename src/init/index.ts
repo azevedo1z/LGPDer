@@ -18,6 +18,7 @@ import {
   type ConsentOptions,
   type PurposeConfig,
 } from '../index.ts';
+import { copyOwn } from '../internal/index.ts';
 import { connectEvidence, type EvidenceOptions } from '../evidence/index.ts';
 import { connectGoogle, type ConsentGoogle, type GooglePurposeOptions } from '../google/index.ts';
 import {
@@ -185,17 +186,6 @@ interface SplitOptions {
 
 /** The instance alive on this page, in the browser. */
 let live: object | undefined;
-
-/**
- * Copies the own enumerable properties of `value` to a null-prototype object, so that a property
- * planted on a polluted prototype, such as an `endpoint` of another site, is never read.
- *
- * @throws {TypeError} `value` is not an object, with `message`.
- */
-function copyOwn(value: unknown, message: string): Own {
-  if (typeof value !== 'object' || value === null) throw new TypeError(message);
-  return Object.assign(Object.create(null) as Own, value);
-}
 
 /** Moves `keys` out of `own` into a new null-prototype object; absent keys are `undefined`. */
 function take(own: Own, keys: readonly string[]): Own {
