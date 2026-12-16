@@ -12,24 +12,12 @@
  */
 
 import type { ConsentChoices, ConsentManager, ConsentSnapshot, ConsentStatus } from '../index.ts';
-import {
-  activatedPurposes,
-  activateScript,
-  blockEmbed,
-  createEntry,
-  findBlocked,
-  findUnblocked,
-  hasScriptAddress,
-  loadEmbed,
-  purposesOf,
-  removePlaceholder,
-  showPlaceholder,
-  type EmbedEntry,
-  type Entry,
-} from './blocking.ts';
-import { COOKIES, detectIntegration, isIntegration } from './catalog.ts';
-import { cookieMatcher, deleteCookies, parsePattern, type CookieMatcher } from './cookies.ts';
-import { describeItem } from './describe.ts';
+import { callGuarded, describeItem, ignore } from '../internal/index.ts';
+import { deleteCookies } from './cookies.ts';
+import { createElements } from './elements.ts';
+import { parseOptions } from './options.ts';
+import { createRegistrations } from './registrations.ts';
+import { createRevocation } from './revocation.ts';
 
 /* eslint-disable @typescript-eslint/consistent-indexed-object-style -- the mapped type of
  * `ScriptsOptions.purposes` is the shape of the published API, as in the core. */
@@ -159,263 +147,6 @@ export interface ConsentScripts<P extends string = string> {
 
 const DESTROYED = '[lgpder] This instance was destroyed.';
 const ROOT = '[lgpder] "root" must be a document, an element or a fragment.';
-const PLACEHOLDER = '[lgpder] "renderPlaceholder" must return an element.';
-
-/** `Node.ELEMENT_NODE`, without reading the global `Node`. */
-const ELEMENT_NODE = 1;
-
-/** Keys of {@link ScriptsOptions}, in validation order. */
-const OPTION_KEYS = [
-  'purposes',
-  'revocation',
-  'onRevoke',
-  'renderPlaceholder',
-  'canReload',
-  'debug',
-] as const;
-
-/** Options that hold functions of the application, in validation order. */
-const CALLBACK_KEYS = ['onRevoke', 'renderPlaceholder', 'canReload'] as const;
-
-/** The options of {@link CALLBACK_KEYS}, once validated. */
-type Callbacks = Pick<ScriptsOptions, (typeof CALLBACK_KEYS)[number]>;
-
-/** Keys of {@link ScriptsPurposeOptions}. */
-const PURPOSE_KEYS = ['integrations', 'cookies'] as const;
-
-/** Validated options. */
-interface Settings {
-  /** Cookies of each purpose that has any. */
-  readonly cookies: ReadonlyMap<string, CookieMatcher>;
-  readonly reload: boolean;
-  readonly onRevoke: ((event: RevokeEvent) => void) | undefined;
-  readonly renderPlaceholder: PlaceholderRenderer | undefined;
-  readonly canReload: () => boolean;
-  readonly debug: boolean;
-  /** Writes to the console with `debug`; does nothing otherwise. */
-  readonly warn: (message: string) => void;
-}
-
-/** A function registered with `onGranted`. */
-interface Registration {
-  readonly purpose: string;
-  readonly fn: () => unknown;
-  /** Cleanup returned by the last run, pending until the purpose stops being granted. */
-  cleanup: (() => unknown) | undefined;
-  /** Whether it ran without returning a cleanup, so it never runs again. */
-  spent: boolean;
-}
-
-/** Code left running on the page by the revoked purposes, and what the layer does about it. */
-interface Revocation {
-  /** Purposes that left code running on this page, which only a reload stops. */
-  readonly running: Set<string>;
-  /** Whether a reload is scheduled: nothing else is activated meanwhile. */
-  readonly reloading: () => boolean;
-  /** Whether revoking `revoked` would reload the page. */
-  readonly wouldReload: (revoked: readonly string[]) => boolean;
-  /** Reports `revoked` to `onRevoke` and, if it left code running, reloads or warns. */
-  readonly revoke: (revoked: readonly string[]) => void;
-}
-
-/** Does nothing. */
-function ignore(): void {
-  // nothing to do
-}
-
-/**
- * Calls a function that may throw: one of the application, or a browser API the page may refuse,
- * such as `document.cookie` in an opaque origin. An exception is rethrown in a microtask, as the
- * manager does with its listeners, so the layer goes on and the error stays visible.
- */
-function callGuarded<T>(fn: () => T): T | undefined {
-  try {
-    return fn();
-  } catch (error) {
-    queueMicrotask(() => {
-      throw error;
-    });
-    return undefined;
-  }
-}
-
-/**
- * Copies the own enumerable properties of `value` to a null-prototype object, so that a property
- * planted on a polluted prototype is never read.
- *
- * @throws {TypeError} `value` is neither `undefined` nor an object, with `message`.
- */
-function copyOwn(value: unknown, message: string): Readonly<Record<string, unknown>> {
-  if (value !== undefined && (typeof value !== 'object' || value === null)) {
-    throw new TypeError(message);
-  }
-  return Object.assign(Object.create(null) as Record<string, unknown>, value);
-}
-
-/** @throws {TypeError} `own` has a key outside `keys`. */
-function rejectUnknownKeys(own: Readonly<Record<string, unknown>>, keys: readonly string[]): void {
-  const unknown = Object.keys(own).find((key) => !keys.includes(key));
-  if (unknown !== undefined) {
-    throw new TypeError(`[lgpder] Unknown option: ${JSON.stringify(unknown)}.`);
-  }
-}
-
-/** @throws {TypeError} `value` is neither `undefined` nor a function. */
-function assertOptionalFunction(value: unknown, name: string): void {
-  if (value !== undefined && typeof value !== 'function') {
-    throw new TypeError(`[lgpder] "${name}" must be a function.`);
-  }
-}
-
-/**
- * Validates every item of an optional array.
- *
- * @throws {TypeError} `value` is neither `undefined` nor an array, or `parse` refuses an item.
- */
-function parseList<T>(value: unknown, name: string, parse: (item: unknown) => T): T[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value)) throw new TypeError(`[lgpder] "${name}" must be an array.`);
-  // Every index is visited and read only as an own property: a hole of a sparse array is refused
-  // by `parse`, never filled with a value planted on a polluted prototype.
-  return Array.from({ length: value.length }, (_, index) =>
-    parse(Object.hasOwn(value, index) ? value[index] : undefined),
-  );
-}
-
-/** @throws {TypeError} `value` is not a built-in integration. */
-function parseIntegration(value: unknown): Integration {
-  if (!isIntegration(value)) {
-    throw new TypeError(`[lgpder] Unknown integration: ${describeItem(value)}.`);
-  }
-  return value;
-}
-
-/**
- * The cookies of each purpose: the ones of its integrations and its own.
- *
- * @throws {RangeError} A purpose is not configured.
- * @throws {TypeError} Invalid options of a purpose.
- */
-function parsePurposes(consent: ConsentManager, purposes: unknown): Map<string, CookieMatcher> {
-  const cookies = new Map<string, CookieMatcher>();
-  const own = copyOwn(purposes, '[lgpder] "purposes" must be an object.');
-  for (const [id, value] of Object.entries(own)) {
-    if (!Object.hasOwn(consent.purposes, id)) {
-      throw new RangeError(`[lgpder] Unknown purpose: ${JSON.stringify(id)}.`);
-    }
-    const options = copyOwn(
-      value,
-      `[lgpder] The options of ${JSON.stringify(id)} must be an object.`,
-    );
-    rejectUnknownKeys(options, PURPOSE_KEYS);
-    const patterns = [
-      ...parseList(options['integrations'], 'integrations', parseIntegration).flatMap(
-        (integration) => COOKIES[integration],
-      ),
-      ...parseList(options['cookies'], 'cookies', parsePattern),
-    ];
-    if (patterns.length > 0) cookies.set(id, cookieMatcher(patterns));
-  }
-  return cookies;
-}
-
-/**
- * Validates every option, in the order of {@link OPTION_KEYS}, before any effect.
- *
- * @throws {TypeError} Invalid options.
- * @throws {RangeError} `purposes` has a purpose that is not configured.
- */
-function parseOptions(consent: ConsentManager, options: unknown): Settings {
-  const own = copyOwn(options, '[lgpder] Options must be an object.');
-  rejectUnknownKeys(own, OPTION_KEYS);
-  const cookies = parsePurposes(consent, own['purposes']);
-  const { revocation = 'reload', debug = false } = own;
-  if (revocation !== 'reload' && revocation !== 'manual') {
-    throw new TypeError('[lgpder] "revocation" must be "reload" or "manual".');
-  }
-  for (const name of CALLBACK_KEYS) assertOptionalFunction(own[name], name);
-  const { onRevoke, renderPlaceholder, canReload = (): boolean => true } = own as Callbacks;
-  if (typeof debug !== 'boolean') throw new TypeError('[lgpder] "debug" must be a boolean.');
-  return {
-    cookies,
-    reload: revocation === 'reload',
-    onRevoke,
-    renderPlaceholder,
-    canReload,
-    debug,
-    warn: debug
-      ? (message): void => {
-          console.warn(message);
-        }
-      : ignore,
-  };
-}
-
-/**
- * The revocation policy of an instance (D24, D33): the reload is scheduled once, in a microtask.
- * When `canReload` refuses it, the schedule is dropped, so that a later revocation tries again, and
- * `resume` applies the state held back meanwhile.
- *
- * @param isAlive - Whether the instance was not destroyed.
- * @param resume - Applies the current state of the manager again.
- */
-function createRevocation(
-  settings: Settings,
-  isAlive: () => boolean,
-  resume: () => void,
-): Revocation {
-  const running = new Set<string>();
-  let reloading = false;
-
-  const needsReload = (revoked: readonly string[]): boolean =>
-    revoked.some((id) => running.has(id));
-
-  const reload = (): void => {
-    if (!isAlive()) return;
-    if (callGuarded(settings.canReload) === true) {
-      location.reload();
-      return;
-    }
-    reloading = false;
-    settings.warn('[lgpder] Reload skipped: the revocation is not known to be saved.');
-    resume();
-  };
-
-  return {
-    running,
-    reloading: () => reloading,
-    wouldReload: (revoked) => settings.reload && needsReload(revoked),
-    revoke: (revoked) => {
-      const requiresReload = needsReload(revoked);
-      const { onRevoke } = settings;
-      if (onRevoke !== undefined) {
-        const event = Object.freeze({ purposes: Object.freeze(revoked), requiresReload });
-        callGuarded(() => {
-          onRevoke(event);
-        });
-      }
-      if (!requiresReload) return;
-      if (!settings.reload) {
-        settings.warn(
-          `[lgpder] Revoked purposes left code running until a reload: ${revoked.join(', ')}.`,
-        );
-      } else if (!reloading) {
-        reloading = true;
-        // After every listener received the notification, so the storage has saved the revocation.
-        queueMicrotask(reload);
-      }
-    },
-  };
-}
-
-/** Whether `value` is an element, also one from another realm. */
-function isElement(value: unknown): value is Element {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { readonly nodeType?: unknown }).nodeType === ELEMENT_NODE
-  );
-}
 
 /** Whether `value` can be scanned: a document, an element or a fragment. */
 function isParentNode(value: unknown): value is ParentNode {
@@ -486,18 +217,10 @@ export function connectScripts<P extends string>(
 ): ConsentScripts<P>;
 export function connectScripts(consent: ConsentManager, options?: unknown): ConsentScripts {
   const settings = parseOptions(consent, options);
-  const { warn } = settings;
   const ids = Object.keys(consent.purposes);
   const isPurpose = (id: string): boolean => Object.hasOwn(consent.purposes, id);
   const inBrowser = typeof document !== 'undefined';
 
-  // Every node the layer handled, including the ones it inserted, so that a scan skips them.
-  const states = new WeakMap<Element, Entry>();
-  // Handled elements still in the document, pruned on each scan and reconciliation.
-  let known: Entry[] = [];
-  // Scripts and refused iframes already reported by the debug warnings.
-  const reported = new WeakSet<Element>();
-  const registrations = new Set<Registration>();
   // Status this layer last applied to the page; every purpose starts pending.
   let applied: Readonly<Record<string, ConsentStatus>> = consent.getServerSnapshot().status;
   let swept = false;
@@ -506,68 +229,15 @@ export function connectScripts(consent: ConsentManager, options?: unknown): Cons
   let requests = 0;
   let destroyed = false;
   let unsubscribe: (() => void) | undefined;
-  const revocation = createRevocation(
-    settings,
-    () => !destroyed,
-    () => {
-      reconcile();
-    },
-  );
-  const { running } = revocation;
+  const isAlive = (): boolean => !destroyed;
+  const revocation = createRevocation(settings, isAlive, () => {
+    reconcile();
+  });
+  const registrations = createRegistrations(revocation.running);
+  const elements = createElements({ settings, isPurpose, revocation, isAlive });
 
   const assertAlive = (): void => {
     if (destroyed) throw new Error(DESTROYED);
-  };
-
-  const isGranted = (entry: Entry, status: Readonly<Record<string, ConsentStatus>>): boolean =>
-    entry.valid && entry.purposes.every((id) => status[id] === 'granted');
-
-  /** Drops the entries whose node left the document, and the activated scripts, which are done. */
-  const prune = (): void => {
-    known = known.filter((entry) => {
-      if (entry.node.isConnected) return entry.kind === 'embed' || !entry.active;
-      states.delete(entry.node);
-      if (entry.kind === 'embed') removePlaceholder(entry);
-      return false;
-    });
-  };
-
-  /**
-   * Blocks again the iframes and images that lost a purpose. Content loaded by a placeholder,
-   * without consent, stays until one of its purposes is denied.
-   */
-  const blockUngranted = (
-    status: Readonly<Record<string, ConsentStatus>>,
-    previous: Readonly<Record<string, ConsentStatus>>,
-  ): void => {
-    const deniedNow = (id: string): boolean => status[id] === 'denied' && previous[id] !== 'denied';
-    for (const entry of known) {
-      if (entry.kind !== 'embed' || !entry.active) continue;
-      if (isGranted(entry, status)) {
-        entry.loaded = false;
-      } else if (!entry.loaded || entry.purposes.some(deniedNow)) {
-        states.set(blockEmbed(entry), entry);
-      }
-    }
-  };
-
-  /** Warns, once per element, about an iframe refused for its javascript: data-src. */
-  const reportRefused = (entry: EmbedEntry): void => {
-    if (reported.has(entry.node)) return;
-    reported.add(entry.node);
-    warn(
-      `[lgpder] data-consent="${entry.purposes.join(' ')}" has a javascript: data-src; it stays blocked.`,
-    );
-  };
-
-  /** Calls the pending cleanups of the purposes that are no longer granted. */
-  const stopUngranted = (status: Readonly<Record<string, ConsentStatus>>): void => {
-    for (const registration of registrations) {
-      const { cleanup } = registration;
-      if (cleanup === undefined || status[registration.purpose] === 'granted') continue;
-      registration.cleanup = undefined;
-      callGuarded(cleanup);
-    }
   };
 
   /**
@@ -582,19 +252,6 @@ export function connectScripts(consent: ConsentManager, options?: unknown): Cons
     });
   };
 
-  /** Runs a registration whose purpose is granted. */
-  const run = (registration: Registration): void => {
-    const cleanup = callGuarded(registration.fn);
-    if (typeof cleanup !== 'function') {
-      registration.spent = true;
-      running.add(registration.purpose);
-    } else if (registrations.has(registration)) {
-      registration.cleanup = cleanup as () => unknown;
-    } else {
-      callGuarded(cleanup as () => unknown); // cancelled while running
-    }
-  };
-
   /**
    * Activates the granted elements and runs the granted registrations, while `snapshot` is still
    * the state of the manager: code run here may decide again.
@@ -603,66 +260,7 @@ export function connectScripts(consent: ConsentManager, options?: unknown): Cons
     const { status } = snapshot;
     const current = (): boolean =>
       !revocation.reloading() && !destroyed && consent.getSnapshot() === snapshot;
-    for (const entry of known) {
-      if (!current()) return;
-      if (entry.active || !isGranted(entry, status)) continue;
-      if (entry.kind === 'embed') {
-        if (!loadEmbed(entry)) reportRefused(entry);
-      } else {
-        // Before inserting: an inline script runs on insertion and may revoke at once.
-        for (const id of entry.purposes) running.add(id);
-        activateScript(entry);
-      }
-    }
-    for (const registration of registrations) {
-      if (!current()) return;
-      const { spent, cleanup, purpose } = registration;
-      if (!spent && cleanup === undefined && status[purpose] === 'granted') run(registration);
-    }
-  };
-
-  /** Whether `element` is still the blocked node of `entry`, in a live instance. */
-  const isBlocked = (entry: EmbedEntry, element: Element): boolean =>
-    !destroyed && !entry.active && entry.node === element;
-
-  /** Loads only this iframe, without a decision, unless it changed since its placeholder. */
-  const load = (entry: EmbedEntry, element: Element): void => {
-    if (revocation.reloading() || !isBlocked(entry, element)) return;
-    if (loadEmbed(entry)) entry.loaded = true;
-    else reportRefused(entry);
-  };
-
-  /**
-   * Calls the renderer once per block of each iframe, whatever it does. When it throws or returns
-   * something other than an element, nothing is inserted and the error is rethrown. An iframe with
-   * a javascript: data-src gets no placeholder, whose buttons would do nothing.
-   */
-  const showPlaceholders = (): void => {
-    const { renderPlaceholder } = settings;
-    if (renderPlaceholder === undefined) return;
-    for (const entry of known) {
-      if (destroyed) return; // by onRevoke, by code activated just now or by the renderer
-      if (entry.kind !== 'embed' || entry.active || !entry.valid || entry.rendered) continue;
-      if (entry.node.localName !== 'iframe') continue;
-      if (hasScriptAddress(entry.node)) {
-        reportRefused(entry);
-        continue;
-      }
-      entry.rendered = true;
-      const element = entry.node as HTMLIFrameElement;
-      const context = Object.freeze({
-        element,
-        purposes: entry.purposes,
-        load: (): void => {
-          load(entry, element);
-        },
-      });
-      callGuarded(() => {
-        const placeholder: unknown = renderPlaceholder(context);
-        if (!isElement(placeholder)) throw new TypeError(PLACEHOLDER);
-        if (isBlocked(entry, element)) showPlaceholder(entry, placeholder);
-      });
-    }
+    if (elements.activateGranted(status, current)) registrations.runGranted(status, current);
   };
 
   /** Applies `snapshot` to the page, from what was applied last. */
@@ -671,9 +269,9 @@ export function connectScripts(consent: ConsentManager, options?: unknown): Cons
     const previous = applied;
     applied = status;
     const revoked = ids.filter((id) => previous[id] === 'granted' && status[id] !== 'granted');
-    prune();
-    blockUngranted(status, previous);
-    stopUngranted(status);
+    elements.prune();
+    elements.blockUngranted(status, previous);
+    registrations.stopUngranted(status);
     // The first time, every purpose not granted: a grant may have expired before the connection.
     removeCookies(swept ? revoked : ids.filter((id) => status[id] !== 'granted'));
     swept = true;
@@ -681,7 +279,7 @@ export function connectScripts(consent: ConsentManager, options?: unknown): Cons
     if (destroyed) return;
     if (revoked.length > 0) revocation.revoke(revoked);
     activateGranted(snapshot);
-    if (consent.getSnapshot() === snapshot) showPlaceholders();
+    if (consent.getSnapshot() === snapshot) elements.showPlaceholders();
   };
 
   /**
@@ -705,54 +303,8 @@ export function connectScripts(consent: ConsentManager, options?: unknown): Cons
     }
   };
 
-  /**
-   * Warns, once per script, about the scripts under `root` that run without consent: the ones of
-   * known integrations without data-consent, and the ones with data-consent but without
-   * `type="text/plain"`.
-   */
-  const warnUnblocked = (root: ParentNode): void => {
-    for (const script of root.querySelectorAll<HTMLScriptElement>(
-      'script[src]:not([data-consent])',
-    )) {
-      if (reported.has(script)) continue;
-      reported.add(script);
-      const { src } = script;
-      const integration = detectIntegration(src);
-      if (integration !== undefined) {
-        warn(`[lgpder] Script of the "${integration}" integration has no data-consent: ${src}.`);
-      }
-    }
-    for (const script of findUnblocked(root)) {
-      if (reported.has(script)) continue;
-      reported.add(script);
-      warn(
-        `[lgpder] data-consent="${purposesOf(script).join(' ')}" is on a script without type="text/plain"; it runs without consent.`,
-      );
-    }
-  };
-
   const scanRoot = (root: ParentNode): void => {
-    const { status } = consent.getSnapshot();
-    for (const element of findBlocked(root)) {
-      if (states.has(element)) continue;
-      const entry = createEntry(element, isPurpose);
-      states.set(element, entry);
-      known.push(entry);
-      const attribute = entry.purposes.join(' ');
-      if (!entry.valid) {
-        warn(
-          `[lgpder] data-consent="${attribute}" names an unknown purpose or none; it stays blocked.`,
-        );
-      } else if (entry.active && !isGranted(entry, status)) {
-        warn(
-          `[lgpder] data-consent="${attribute}" was loaded before consent; it is blocked again.`,
-        );
-      } else if (entry.kind === 'embed' && hasScriptAddress(entry.node)) {
-        reportRefused(entry);
-      }
-    }
-    for (const id of activatedPurposes()) running.add(id);
-    if (settings.debug) warnUnblocked(root);
+    elements.scan(root, consent.getSnapshot().status);
     reconcile();
   };
 
@@ -785,20 +337,9 @@ export function connectScripts(consent: ConsentManager, options?: unknown): Cons
       }
       if (typeof fn !== 'function') throw new TypeError('[lgpder] "fn" must be a function.');
       if (!inBrowser) return ignore;
-      const registration: Registration = {
-        purpose,
-        fn: fn as () => unknown,
-        cleanup: undefined,
-        spent: false,
-      };
-      registrations.add(registration);
+      const cancel = registrations.add(purpose, fn as () => unknown);
       reconcile();
-      return (): void => {
-        if (!registrations.delete(registration)) return;
-        const { cleanup } = registration;
-        registration.cleanup = undefined;
-        if (cleanup !== undefined) callGuarded(cleanup);
-      };
+      return cancel;
     },
     wouldReload: (choices: unknown): boolean => {
       assertAlive();
@@ -824,11 +365,8 @@ export function connectScripts(consent: ConsentManager, options?: unknown): Cons
       unsubscribe?.();
       if (!inBrowser) return;
       document.removeEventListener('DOMContentLoaded', onReady);
-      const pending = [...registrations];
       registrations.clear();
-      for (const { cleanup } of pending) if (cleanup !== undefined) callGuarded(cleanup);
-      for (const entry of known) if (entry.kind === 'embed') removePlaceholder(entry);
-      known = [];
+      elements.clear();
     },
   });
 }

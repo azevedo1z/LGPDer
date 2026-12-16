@@ -1,4 +1,4 @@
-/** The floating button: when it is shown (D53), what it opens and its accessible name. */
+/** The floating button: when it is shown, what it opens and its accessible name. */
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 

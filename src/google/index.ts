@@ -10,6 +10,13 @@
  */
 
 import type { ConsentManager, ConsentSnapshot, ConsentStatus } from '../index.ts';
+import {
+  callGuarded,
+  copyOwn,
+  describeItem,
+  ignore,
+  rejectUnknownKeys,
+} from '../internal/index.ts';
 
 /* eslint-disable @typescript-eslint/consistent-indexed-object-style -- the mapped type of
  * `GoogleOptions.purposes` is the shape of the published API, as in the core. */
@@ -124,39 +131,6 @@ interface Settings {
   readonly controllers: readonly (readonly [ConsentType, readonly string[]])[];
   /** Writes to the console with `debug`; does nothing otherwise. */
   readonly warn: (message: string) => void;
-}
-
-/** Does nothing. */
-function ignore(): void {
-  // nothing to do
-}
-
-/**
- * Copies the own enumerable properties of `value` to a null-prototype object, so that a property
- * planted on a polluted prototype is never read.
- *
- * @throws {TypeError} `value` is not an object, with `message`.
- */
-function copyOwn(value: unknown, message: string): Readonly<Record<string, unknown>> {
-  if (typeof value !== 'object' || value === null) throw new TypeError(message);
-  return Object.assign(Object.create(null) as Record<string, unknown>, value);
-}
-
-/** @throws {TypeError} `own` has a key outside `keys`. */
-function rejectUnknownKeys(own: Readonly<Record<string, unknown>>, keys: readonly string[]): void {
-  const unknown = Object.keys(own).find((key) => !keys.includes(key));
-  if (unknown !== undefined) {
-    throw new TypeError(`[lgpder] Unknown option: ${JSON.stringify(unknown)}.`);
-  }
-}
-
-/**
- * A list item as quoted text for an error message: a primitive as `String` writes it, and an
- * object or a function as its type, so that no code of the application (`toString`) runs.
- */
-function describeItem(entry: unknown): string {
-  const isObject = (typeof entry === 'object' && entry !== null) || typeof entry === 'function';
-  return JSON.stringify(isObject ? typeof entry : String(entry));
 }
 
 /**
@@ -299,13 +273,9 @@ const queue: Gtag = function (): void {
  */
 function send(action: 'default' | 'update', params: ConsentParams): void {
   const { gtag } = window as GooglePage;
-  try {
+  callGuarded(() => {
     (typeof gtag === 'function' ? (gtag as Gtag) : queue)('consent', action, params);
-  } catch (error) {
-    queueMicrotask(() => {
-      throw error;
-    });
-  }
+  });
 }
 
 /**

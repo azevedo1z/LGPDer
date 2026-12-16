@@ -1,6 +1,6 @@
 /**
- * The preferences center: grouping, switches, the necessary section, what saving records (D52),
- * "Salvar e recarregar", openPreferences with a list (D54) and actions that throw (D57).
+ * The preferences center: grouping, switches, the necessary section, what saving records,
+ * "Salvar e recarregar", openPreferences with a list and actions that throw.
  */
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
@@ -215,7 +215,7 @@ describe('the necessary section', () => {
   });
 });
 
-describe('saving the center records only what the data subject decided (D52)', () => {
+describe('saving the center records only what the data subject decided', () => {
   it('untouched: a pending purpose without individualGrant is denied; the others are omitted', () => {
     const { calls } = openCenter(ADS_GRANTED);
 
@@ -344,7 +344,7 @@ describe('the save button reads "Salvar e recarregar"', () => {
   });
 });
 
-describe('openPreferences with a list of purposes (D54)', () => {
+describe('openPreferences with a list of purposes', () => {
   it('shows only those, in configuration order and once each, without the necessary section', () => {
     const { ui } = openUi();
 
@@ -442,7 +442,7 @@ describe('openPreferences with a list of purposes (D54)', () => {
   });
 });
 
-describe('an action that throws (D57)', () => {
+describe('an action that throws', () => {
   it('leaves the center open, with the switches as they were, and rethrows in a microtask', (t) => {
     const scheduled = captureMicrotasks(t);
     const failure = new Error('faulty clock');

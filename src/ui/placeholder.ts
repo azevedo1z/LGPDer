@@ -1,10 +1,10 @@
 /** The placeholder shown by the scripts layer before each blocked iframe. */
 
 import type { ConsentManager } from '../index.ts';
+import { callGuarded } from '../internal/index.ts';
 import type { PlaceholderRenderer } from '../scripts/index.ts';
 import { button, h } from './dom.ts';
 import { createHost, defineElements, PLACEHOLDER } from './elements.ts';
-import { callGuarded } from './guard.ts';
 import { parsePlaceholderOptions, type PlaceholderOptions } from './options.ts';
 
 /** A size attribute of the iframe as a CSS length: a bare number is in pixels. */

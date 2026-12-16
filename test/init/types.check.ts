@@ -26,7 +26,7 @@ type Expect<T extends true> = T;
 
 type Id = 'analytics' | 'ads';
 
-// The built-in integrations are the same for the scripts layer and the google layer (D41).
+// The built-in integrations are the same for the scripts layer and the google layer.
 export type SameIntegrations = Expect<Equal<ScriptsIntegration, GoogleIntegration>>;
 export type PurposeIntegrations = Expect<
   Equal<InitPurpose['integrations'], GooglePurposeOptions['integrations']>

@@ -1,5 +1,5 @@
 /**
- * Size of the targets, checked in the style sheet of the components (D58): every button and switch
+ * Size of the targets, checked in the style sheet of the components: every button and switch
  * at least 24 by 24 CSS pixels (WCAG 2.5.8). axe passes `target-size` without layout, so it checks
  * nothing in jsdom.
  */

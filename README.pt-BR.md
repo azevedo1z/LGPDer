@@ -215,7 +215,7 @@ Um único pacote npm com subpaths. Cada um é opcional, e quem importa só o nú
                                         lgpder (núcleo)
 ```
 
-Toda camada depende só da API pública do núcleo; o `init` depende de todas; nenhuma camada depende do `init` nem da `ui`. A direção é imposta por regras de ESLint com fixtures que precisam falhar.
+Toda camada depende só da API pública do núcleo e de alguns utilitários internos compartilhados pelas camadas, que não fazem parte da API do pacote; o `init` depende de todas; nenhuma camada depende do `init` nem da `ui`. A direção é imposta por regras de ESLint com fixtures que precisam falhar.
 
 ```
 lgpder/
@@ -226,6 +226,7 @@ lgpder/
 │   ├── google/      Consent Mode v2
 │   ├── evidence/    envio da prova
 │   ├── ui/          Web Components, estilos e textos pt-BR
+│   ├── internal/    utilitários compartilhados pelas camadas (não é um subpath)
 │   └── init/        entrada única
 ├── test/            uma pasta por subpath, mais testes de ferramental e de consumidor
 └── docs/            um guia por subpath
@@ -276,7 +277,7 @@ Valem em todas as camadas e prevalecem sobre qualquer conveniência:
 4. **Privacidade por padrão.** Opções desligadas, relógio arredondado ao dia, nenhum identificador gerado.
 5. **Sem telemetria.** A biblioteca não envia nada a terceiros.
 6. **Sem dependências de runtime.**
-7. **Camadas só usam a API pública do núcleo.**
+7. **Camadas só usam a API pública do núcleo.** O único outro código que compartilham são utilitários internos que não dependem de nada.
 8. **Revogar tem o mesmo efeito prático que conceder.** A revogação encerra o tratamento na página, e não só muda um estado.
 
 ## Privacidade e segurança

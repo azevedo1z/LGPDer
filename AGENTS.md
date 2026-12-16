@@ -36,7 +36,7 @@ node --test --test-timeout=30000 --test-name-pattern="<regex>" test/ui/banner.te
 ### Core and layers
 
 - `src/*.ts` is the core: `createConsentManager` keeps one decision per purpose, reports the status of each purpose and notifies subscribers. It touches no DOM, storage, network or Node API, and `tsconfig.core.json` (`lib: ["es2022"]`, `types: []`) fails the typecheck if it does. `src/index.ts` holds the public types and JSDoc of the core.
-- `src/<layer>/index.ts` is the public entry (barrel) of one subpath, and each maps 1:1 to an entry of `exports` in `package.json`. Each layer exposes a `connect*` or `mount*` function that takes the manager and wires one concern to it: persistence and cross-tab sync (`storage`), blocking and activation of `data-consent` elements, cookie cleanup and revocation (`scripts`), Consent Mode v2 (`google`), posting each decision to an endpoint of the application (`evidence`), banner and preferences center as web components (`ui`).
+- `src/<layer>/index.ts` is the public entry (barrel) of one subpath, and each maps 1:1 to an entry of `exports` in `package.json` (`src/internal/index.ts` is the exception: see the dependency direction below). Each layer exposes a `connect*` or `mount*` function that takes the manager and wires one concern to it: persistence and cross-tab sync (`storage`), blocking and activation of `data-consent` elements, cookie cleanup and revocation (`scripts`), Consent Mode v2 (`google`), posting each decision to an endpoint of the application (`evidence`), banner and preferences center as web components (`ui`).
 - `src/init/index.ts` is the composition root: the only module that may import every barrel. It splits each purpose config among the layers, and if one layer rejects its options it undoes the layers already connected, so a failed `init` leaves nothing on the page.
 
 ### Dependency direction (enforced by lint)
@@ -44,8 +44,9 @@ node --test --test-timeout=30000 --test-name-pattern="<regex>" test/ui/banner.te
 `eslint.boundaries.js` encodes the rules, and `test/tooling/boundaries.test.ts` has a fixture that must fail for each restriction. When changing a rule, update both.
 
 - The core imports only its own files, never a layer.
-- `storage`, `scripts`, `google` and `evidence` import only the core, through `../index.ts`.
-- `ui` imports the core and only types from `../scripts/index.ts`; the scripts functions are injected.
+- `storage`, `scripts`, `google` and `evidence` import only the core, through `../index.ts`, and the internal helpers, through `../internal/index.ts`.
+- `src/internal/` holds the helpers shared by the layers (reading options as own properties, guarded calls of application code, quoting values in messages). It is not a subpath of the package, imports nothing outside its folder, has no effect on import, and the core never imports it.
+- `ui` imports the core, the internal helpers and only types from `../scripts/index.ts`; the scripts functions are injected.
 - Outside its own folder, a layer imports only `../index.ts` and `../<layer>/index.ts`, never an internal file.
 - Never import `lgpder` or `lgpder/*` by name from `src/` (it would load a second copy of the core). The `paths` aliases in `tsconfig.json` exist for the tests and type checks.
 - Dynamic `import()` and `import('...')` types are forbidden, since the rules only see static imports. Relative paths must be normalized (`../` only at the start).
@@ -61,7 +62,7 @@ From the README, and they win over convenience:
 4. Privacy by default: options off, the clock rounded to the UTC day, no identifier generated.
 5. No telemetry and no third-party request.
 6. No runtime dependencies.
-7. Layers use only the public API of the core.
+7. Layers use only the public API of the core. The only other code they share is `src/internal/`, which depends on nothing.
 8. A revocation stops the processing on the page (iframes removed, cleanups run, cookies deleted, reload when code cannot be stopped), not only a state.
 
 Related implementation rules: saved data is untrusted and its validation never throws (invalid becomes "no decision"); options are read only as own properties, so a polluted prototype cannot grant consent; no `eval` or `new Function`; texts go into the DOM as text, never as HTML.

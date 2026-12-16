@@ -1,5 +1,5 @@
 /**
- * Contrast of the default theme, computed from the style sheet of the components (D58): at least
+ * Contrast of the default theme, computed from the style sheet of the components: at least
  * 4.5:1 for text (WCAG 1.4.3) and 3:1 for the focus outline and the parts of a switch (1.4.11).
  */
 import assert from 'node:assert/strict';

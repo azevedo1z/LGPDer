@@ -38,7 +38,7 @@ export type Handle = Expect<Equal<typeof google, ConsentGoogle>>;
 export type Destroy = Expect<Equal<ConsentGoogle['destroy'], () => void>>;
 export type Withdraw = Expect<Equal<ConsentGoogle['withdraw'], () => void>>;
 
-// The built-in integrations are the ones of the scripts layer (D41).
+// The built-in integrations are the ones of the scripts layer.
 export type Integrations = Expect<Equal<Integration, 'google-analytics' | 'google-ads'>>;
 export type SameIntegrations = Expect<Equal<Integration, ScriptsIntegration>>;
 

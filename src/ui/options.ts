@@ -5,6 +5,7 @@
  */
 
 import type { ConsentChoices, ConsentManager } from '../index.ts';
+import { copyOptionalOwn, copyOwn, describeItem, rejectUnknownKeys } from '../internal/index.ts';
 import { ptBR, type UiTexts, type UiTextsOverride } from './texts.ts';
 
 /* eslint-disable @typescript-eslint/consistent-indexed-object-style -- the mapped type of
@@ -95,36 +96,6 @@ const TEXT_GROUPS = [
 const TEXT_KEYS = ['lang', ...TEXT_GROUPS] as const;
 
 /**
- * Copies the own enumerable properties of `value` to a null-prototype object, so that a property
- * planted on a polluted prototype is never read.
- *
- * @throws {TypeError} `value` is neither `undefined` nor an object, with `message`.
- */
-function copyOwn(value: unknown, message: string): Readonly<Record<string, unknown>> {
-  if (value !== undefined && (typeof value !== 'object' || value === null)) {
-    throw new TypeError(message);
-  }
-  return Object.assign(Object.create(null) as Record<string, unknown>, value);
-}
-
-/** @throws {TypeError} `own` has a key outside `keys`. */
-function rejectUnknownKeys(own: Readonly<Record<string, unknown>>, keys: readonly string[]): void {
-  const unknown = Object.keys(own).find((key) => !keys.includes(key));
-  if (unknown !== undefined) {
-    throw new TypeError(`[lgpder] Unknown option: ${JSON.stringify(unknown)}.`);
-  }
-}
-
-/**
- * `value` as quoted text for an error message: a primitive as `String` writes it, and an object or
- * a function as its type, so that no code of the application (`toString`) runs.
- */
-function describeItem(value: unknown): string {
-  const isObject = (typeof value === 'object' && value !== null) || typeof value === 'function';
-  return JSON.stringify(isObject ? typeof value : String(value));
-}
-
-/**
  * A text shown in a component. An empty one would leave a button or a switch without an accessible
  * name.
  *
@@ -158,7 +129,7 @@ function parseTexts(value: unknown): UiTexts {
   for (const group of TEXT_GROUPS) {
     const base: Readonly<Record<string, string>> = ptBR[group];
     const merged = Object.assign(Object.create(null) as Record<string, string>, base);
-    const fields = copyOwn(own[group], `[lgpder] "texts.${group}" must be an object.`);
+    const fields = copyOptionalOwn(own[group], `[lgpder] "texts.${group}" must be an object.`);
     if (group !== 'categories') rejectUnknownKeys(fields, Object.keys(base));
     for (const [field, text] of Object.entries(fields)) {
       if (text !== undefined) merged[field] = parseText(text, `texts.${group}.${field}`);
@@ -180,12 +151,15 @@ function parsePurposeTexts(
 ): ReadonlyMap<string, UiPurposeTexts> {
   const texts = new Map<string, UiPurposeTexts>();
   for (const [id, fields] of Object.entries(
-    copyOwn(value, '[lgpder] "purposes" must be an object.'),
+    copyOptionalOwn(value, '[lgpder] "purposes" must be an object.'),
   )) {
     if (!Object.hasOwn(consent.purposes, id)) {
       throw new RangeError(`[lgpder] Unknown purpose: ${JSON.stringify(id)}.`);
     }
-    const own = copyOwn(fields, `[lgpder] The texts of ${JSON.stringify(id)} must be an object.`);
+    const own = copyOptionalOwn(
+      fields,
+      `[lgpder] The texts of ${JSON.stringify(id)} must be an object.`,
+    );
     rejectUnknownKeys(own, PURPOSE_KEYS);
     texts.set(id, {
       title: optionalText(own['title'], `purposes.${id}.title`, undefined),
@@ -227,7 +201,7 @@ function parseShared(consent: ConsentManager, own: Readonly<Record<string, unkno
  * @throws {RangeError} `purposes` has a purpose that is not configured.
  */
 export function parsePlaceholderOptions(consent: ConsentManager, options: unknown): Settings {
-  const own = copyOwn(options, '[lgpder] Options must be an object.');
+  const own = copyOptionalOwn(options, '[lgpder] Options must be an object.');
   rejectUnknownKeys(own, PLACEHOLDER_KEYS);
   return parseShared(consent, own);
 }
@@ -239,7 +213,7 @@ export function parsePlaceholderOptions(consent: ConsentManager, options: unknow
  * @throws {RangeError} `purposes` has a purpose that is not configured.
  */
 export function parseUiOptions(consent: ConsentManager, options: unknown): UiSettings {
-  const own = copyOwn(options, '[lgpder] Options must be an object.');
+  const own = copyOptionalOwn(options, '[lgpder] Options must be an object.');
   rejectUnknownKeys(own, UI_KEYS);
   const shared = parseShared(consent, own);
   const { wouldReload = (): boolean => false, floatingButton = true } = own;

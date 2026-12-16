@@ -21,7 +21,10 @@ const NON_NORMALIZED = {
   message: 'Write relative paths in normalized form, with ../ segments only at the start.',
 };
 
-/** Outside its folder, a layer imports only the core entry and the barrels of other layers. */
+/**
+ * Outside its folder, a layer imports only the core entry and the barrels of other layers, among
+ * them the one of the internal helpers (`../internal/index.ts`).
+ */
 const ONLY_BARRELS = {
   regex: String.raw`^\.\./(?!index\.ts$|[a-z]+/index\.ts$)`,
   message: 'Outside its folder, a layer imports only ../index.ts and ../<layer>/index.ts.',
@@ -75,7 +78,10 @@ const boundaries = [
     files: ['src/{storage,scripts,google,evidence}/**/*.ts'],
     rules: restrictImports([
       ONLY_BARRELS,
-      { regex: String.raw`^\.\./[a-z]+/`, message: 'This layer imports only the core.' },
+      {
+        regex: String.raw`^\.\./(?!internal/)[a-z]+/`,
+        message: 'This layer imports only the core and the internal helpers.',
+      },
     ]),
   },
   {
@@ -85,7 +91,7 @@ const boundaries = [
         ONLY_BARRELS,
         {
           regex: String.raw`^\.\./(storage|google|evidence|init)/`,
-          message: 'The ui imports only the core and types of scripts.',
+          message: 'The ui imports only the core, the internal helpers and types of scripts.',
         },
       ]),
       '@typescript-eslint/no-restricted-imports': [
@@ -101,6 +107,16 @@ const boundaries = [
         },
       ],
     },
+  },
+  {
+    // Shared by the layers, so it depends on none of them, nor on the core.
+    files: ['src/internal/**/*.ts'],
+    rules: restrictImports([
+      {
+        regex: String.raw`^\.\./`,
+        message: 'The internal helpers import nothing outside their folder.',
+      },
+    ]),
   },
 ];
 

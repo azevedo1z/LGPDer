@@ -1,4 +1,4 @@
-/** axe on each component, with the WCAG 2.2 AA rules and the best practices (D58). */
+/** axe on each component, with the WCAG 2.2 AA rules and the best practices. */
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 

@@ -4,11 +4,11 @@
  */
 
 import type { ConsentChoices, ConsentManager, DecidedStatus } from '../index.ts';
+import { callGuarded } from '../internal/index.ts';
 import { createBanner } from './banner.ts';
 import { createButton } from './button.ts';
 import { deepActiveElement, isFocusable } from './dom.ts';
 import { defineElements, type Host } from './elements.ts';
-import { callGuarded } from './guard.ts';
 import { parsePurposeList, parseUiOptions, type UiOptions, type UiSettings } from './options.ts';
 import { createPreferences } from './preferences.ts';
 

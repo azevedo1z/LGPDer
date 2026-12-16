@@ -3,7 +3,7 @@
  * expired on the current host and on each parent domain.
  */
 
-import { describeItem } from './describe.ts';
+import { describeItem } from '../internal/index.ts';
 
 /**
  * Cookie pattern: a cookie name (an HTTP token, RFC 9110, section 5.6.2) without `*`, optionally
